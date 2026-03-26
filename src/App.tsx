@@ -1,73 +1,102 @@
 import './App.css';
-import { bitable, ITableMeta } from "@lark-base-open/js-sdk";
-import { Button, Form } from '@douyinfe/semi-ui';
-import { BaseFormApi } from '@douyinfe/semi-foundation/lib/es/form/interface';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { bitable } from "@lark-base-open/js-sdk";
+import { useState, useEffect } from 'react';
+
+interface ChatMessage {
+  role: '销售' | '客户';
+  content: string;
+}
+
+function parseChatLog(raw: string): ChatMessage[] {
+  if (!raw) return [];
+  const cleaned = raw.replace(/<[^>]+\/?>/g, '').trim();
+  return cleaned.split(';')
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(segment => {
+      const match = segment.match(/^(销售|客户)[：:](.+)/);
+      if (match) {
+        return { role: match[1] as ChatMessage['role'], content: match[2].trim() };
+      }
+      return null;
+    })
+    .filter(Boolean) as ChatMessage[];
+}
 
 export default function App() {
-  const [tableMetaList, setTableMetaList] = useState<ITableMeta[]>();
-  const formApi = useRef<BaseFormApi>();
-  const addRecord = useCallback(async ({ table: tableId }: { table: string }) => {
-    if (tableId) {
-      const table = await bitable.base.getTableById(tableId);
-      table.addRecord({
-        fields: {},
-      });
-    }
-  }, []);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [hint, setHint] = useState('请点击包含通话记录的单元格');
+
   useEffect(() => {
-    Promise.all([bitable.base.getTableMetaList(), bitable.base.getSelection()])
-      .then(([metaList, selection]) => {
-        setTableMetaList(metaList);
-        formApi.current?.setValues({ table: selection.tableId });
-      });
+    const off = bitable.base.onSelectionChange(async ({ data }) => {
+      try {
+        const { tableId, fieldId, recordId } = data;
+        if (!tableId || !fieldId || !recordId) {
+          setMessages([]);
+          setHint('请点击包含通话记录的单元格');
+          return;
+        }
+        const table = await bitable.base.getTableById(tableId);
+        const cellValue = await table.getCellValue(fieldId, recordId);
+        let text = '';
+        if (typeof cellValue === 'string') {
+          text = cellValue;
+        } else if (Array.isArray(cellValue)) {
+          text = cellValue.map((v: any) => v.text ?? '').join('');
+        }
+        const parsed = parseChatLog(text);
+        if (parsed.length > 0) {
+          setMessages(parsed);
+          setHint('');
+        } else {
+          setMessages([]);
+          setHint('当前单元格内容不是通话记录格式');
+        }
+      } catch {
+        setMessages([]);
+        setHint('读取单元格失败');
+      }
+    });
+    return () => { off(); };
   }, []);
 
   return (
-    <main className="main">
-      <h4>
-        Edit <code>src/App.tsx</code> and save to reload
-      </h4>
-      <Form labelPosition='top' onSubmit={addRecord} getFormApi={(baseFormApi: BaseFormApi) => formApi.current = baseFormApi}>
-        <Form.Slot label="Development guide">
-          <div>
-            <a href="https://lark-technologies.larksuite.com/docx/HvCbdSzXNowzMmxWgXsuB2Ngs7d" target="_blank"
-              rel="noopener noreferrer">
-              Base Extensions Guide
-            </a>
-            、
-            <a href="https://bytedance.feishu.cn/docx/HazFdSHH9ofRGKx8424cwzLlnZc" target="_blank"
-              rel="noopener noreferrer">
-              多维表格插件开发指南
-            </a>
+    <main className="chat-container">
+      {hint && (
+        <div className="chat-hint">
+          <div className="chat-hint-icon">💬</div>
+          <div>{hint}</div>
+        </div>
+      )}
+      {messages.length > 0 && (
+        <div className="chat-header">
+          <span className="chat-header-dot" />
+          通话记录 · 共 {messages.length} 条消息
+        </div>
+      )}
+      {messages.map((msg, i) => {
+        const prevRole = i > 0 ? messages[i - 1].role : null;
+        const showAvatar = msg.role !== prevRole;
+        return (
+          <div
+            key={i}
+            className={`chat-row ${msg.role === '客户' ? 'chat-right' : 'chat-left'} ${!showAvatar ? 'chat-row-cont' : ''}`}
+          >
+            <div className={`chat-avatar ${showAvatar ? '' : 'chat-avatar-hidden'}`}>
+              {msg.role === '销售' ? '🎧' : '👤'}
+            </div>
+            <div className="chat-bubble-wrap">
+              {showAvatar && <div className="chat-name">{msg.role}</div>}
+              <div className="chat-bubble">{msg.content}</div>
+            </div>
           </div>
-        </Form.Slot>
-        <Form.Slot label="API">
-          <div>
-            <a href="https://lark-technologies.larksuite.com/docx/Y6IcdywRXoTYSOxKwWvuLK09sFe" target="_blank"
-              rel="noopener noreferrer">
-              Base Extensions Front-end API
-            </a>
-            、
-            <a href="https://bytedance.feishu.cn/docx/HjCEd1sPzoVnxIxF3LrcKnepnUf" target="_blank"
-              rel="noopener noreferrer">
-              多维表格插件API
-            </a>
-          </div>
-        </Form.Slot>
-        <Form.Select field='table' label='Select Table' placeholder="Please select a Table" style={{ width: '100%' }}>
-          {
-            Array.isArray(tableMetaList) && tableMetaList.map(({ name, id }) => {
-              return (
-                <Form.Select.Option key={id} value={id}>
-                  {name}
-                </Form.Select.Option>
-              );
-            })
-          }
-        </Form.Select>
-        <Button theme='solid' htmlType='submit'>Add Record</Button>
-      </Form>
+        );
+      })}
+      {messages.length > 0 && (
+        <div className="chat-end">
+          <span>— 通话结束 —</span>
+        </div>
+      )}
     </main>
-  )
+  );
 }
