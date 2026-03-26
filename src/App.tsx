@@ -26,6 +26,7 @@ function parseChatLog(raw: string): ChatMessage[] {
 export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hint, setHint] = useState('请点击包含通话记录的单元格');
+  const [viewAs, setViewAs] = useState<'客户' | '销售'>('客户'); // 默认以客户视角（客户在左边）
 
   useEffect(() => {
     const off = bitable.base.onSelectionChange(async ({ data }) => {
@@ -71,7 +72,13 @@ export default function App() {
       {messages.length > 0 && (
         <div className="chat-header">
           <span className="chat-header-dot" />
-          通话记录 · 共 {messages.length} 条消息
+          <span>通话记录 · 共 {messages.length} 条消息</span>
+          <button
+            className="chat-switch-btn"
+            onClick={() => setViewAs(v => v === '客户' ? '销售' : '客户')}
+          >
+            🔄 切换为{viewAs === '客户' ? '销售' : '客户'}视角
+          </button>
         </div>
       )}
       {messages.map((msg, i) => {
@@ -80,7 +87,7 @@ export default function App() {
         return (
           <div
             key={i}
-            className={`chat-row ${msg.role === '客户' ? 'chat-right' : 'chat-left'} ${!showAvatar ? 'chat-row-cont' : ''}`}
+            className={`chat-row ${msg.role === viewAs ? 'chat-left' : 'chat-right'} ${!showAvatar ? 'chat-row-cont' : ''}`}
           >
             <div className={`chat-avatar ${showAvatar ? '' : 'chat-avatar-hidden'}`}>
               {msg.role === '销售' ? '🎧' : '👤'}

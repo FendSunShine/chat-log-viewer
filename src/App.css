@@ -34,6 +34,23 @@
   display: inline-block;
 }
 
+.chat-switch-btn {
+  margin-left: auto;
+  border: none;
+  background: #f0f0f0;
+  color: #555;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+
+.chat-switch-btn:hover {
+  background: #e0e0e0;
+}
+
 /* 空状态提示 */
 .chat-hint {
   text-align: center;
